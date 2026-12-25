@@ -30,4 +30,40 @@ for (const source of [bytes, null, new Uint8Array(7)]) {
   assert.throws(()=>core.shiftRGBA(new Uint8Array(3),1,2,3));
   assert.throws(()=>core.shiftRGBA(new Int8Array(4),1,2,3));
 }
+// Simulate a runtime trap after the scratch memory has already changed.
+// A completed tile must not be shifted a second time on the scalar path.
+const original = globalThis.WebAssembly;
+try {
+  for (const failedTile of [1, 2, 3]) for (const trap of [true, false]) {
+    let calls = 0;
+    globalThis.WebAssembly = {
+      Module: original.Module,
+      Instance: class {
+        constructor(module) {
+          const inner = new original.Instance(module).exports;
+          this.exports = { ...inner, vn_tone(...args) {
+            const result = inner.vn_tone(...args);
+            if (++calls !== failedTile) return result;
+            if (trap) throw new Error('simulated trap');
+            return 0;
+          }};
+        }
+      }
+    };
+    const hw = createTone(bytes);
+    assert.equal(hw.simd, true);
+    for (const View of [Uint8ClampedArray, Uint8Array]) {
+      const data = new View(262156).fill(125);
+      const region = data.subarray(1, data.length-3);
+      const want = data.slice();
+      createTone(null).shiftRGBA(want.subarray(1, want.length-3), 11, -36, 176);
+      assert.equal(hw.shiftRGBA(region,11,-36,176),region);
+      assert.deepEqual(data, want);
+      assert.equal(hw.simd, false);
+      assert.equal(calls, failedTile);
+    }
+  }
+} finally {
+  globalThis.WebAssembly = original;
+}
 console.log('PASS tone: Wasm SIMD, fallback, guards and alpha');

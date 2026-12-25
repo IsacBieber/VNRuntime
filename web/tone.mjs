@@ -20,21 +20,32 @@ function createTone(binary) {
     if (!(data instanceof Uint8ClampedArray || data instanceof Uint8Array) ||
         data.length % 4 || !valid(r) || !valid(g) || !valid(b)) throw new RangeError('RGBA8 shift');
     if (!(r || g || b)) return data;
+    let start = 0;
     if (tile && data.length >= 4096) {
-      for (let i = 0; i < data.length; i += tile.length) {
-        const source = data.subarray(i, i + tile.length);
-        tile.set(source);
-        if (!apply(source.length, r, g, b)) throw Error('Invalid RGBA8 tile');
-        source.set(source.length === tile.length ? tile : tile.subarray(0, source.length));
+      try {
+        while (start < data.length) {
+          const source = data.subarray(start, start + tile.length);
+          tile.set(source);
+          if (apply(source.length, r, g, b) !== 1) throw Error('Invalid RGBA8 tile');
+          source.set(source.length === tile.length ? tile : tile.subarray(0, source.length));
+          start += source.length;
+        }
+        return data;
+      } catch (_) {
+        // A trap can leave scratch memory partly changed. Only fully copied
+        // tiles have reached the canvas. Continue from the first untouched
+        // pixel, and retire the failed instance for subsequent frames.
+        tile = apply = null;
       }
-    } else if (data instanceof Uint8ClampedArray) {
-      for (let i = 0; i < data.length; i += 4) {
+    }
+    if (data instanceof Uint8ClampedArray) {
+      for (let i = start; i < data.length; i += 4) {
         data[i] += r;
         data[i+1] += g;
         if (b) data[i+2] += b;
       }
     } else {
-      for (let i = 0; i < data.length; i += 4) {
+      for (let i = start; i < data.length; i += 4) {
         data[i] = Math.max(0, Math.min(255, data[i]+r));
         data[i+1] = Math.max(0, Math.min(255, data[i+1]+g));
         data[i+2] = Math.max(0, Math.min(255, data[i+2]+b));
@@ -42,7 +53,7 @@ function createTone(binary) {
     }
     return data;
   }
-  return Object.freeze({ shiftRGBA, simd: !!tile });
+  return Object.freeze({ shiftRGBA, get simd() { return !!tile; } });
 }
 
 export { createTone };

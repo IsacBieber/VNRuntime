@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { compileBlocks, matchesBlocks, runBlock } from '../lib/bgi.mjs';
+import { compileBlocks, compileBlocksJSON, matchesBlocks, runBlock } from '../lib/bgi.mjs';
 function make(insns, barrier) {
   let length = 0;
   const spans = insns.map(e => e.t === 'lbl' ? null : [(length += 4) - 4, 4]);
   const plan = compileBlocks(insns, spans, length, barrier);
+  assert.deepEqual(compileBlocksJSON(insns, JSON.stringify(spans), length, barrier), plan);
   assert(plan && plan.byteLength === (insns.length + 1) * 4);
   assert(matchesBlocks(plan, JSON.parse(JSON.stringify(insns)), barrier));
   return { plan, vm: { insns, stack: [], localBase: 20, ip: 0 }, length };
@@ -49,4 +50,31 @@ assert.equal(compileBlocks([{t:'lbl'}],[[0,4]],4), null);
 assert.equal(compileBlocks([d(0)],[[0,4]],8), null);
 assert.equal(compileBlocks([d(0)],[[0,4]],0x1000001), null);
 assert.equal(compileBlocks([],[],0).length, 1);
+// Truncation, surplus characters and malformed row boundaries must never
+// produce a usable instruction layout, even on otherwise plausible JSON.
+const compact = [[0,1],null,[1,65536],[65537,4]];
+const example = [d(1), {t:'lbl'}, {t:'line'}, d(2)];
+const encoded = JSON.stringify(compact);
+const ref = compileBlocks(example,compact,65541);
+assert.deepEqual(compileBlocksJSON(example,encoded,65541), ref);
+for (let i=0; i<encoded.length; i++)
+  assert.equal(compileBlocksJSON(example,encoded.slice(0,i),65541), null);
+for (const bad of [encoded+']', encoded+' ', encoded.replace('null','Null'), encoded.replace('null','[1,0]'),
+  encoded.replace('1,65536','2,65536'), encoded.replace('65537','65536'), encoded.replace('65536','65537'),
+  encoded.replace('0,1','00,1'), encoded.replace('1,65536','01,65536'), encoded.replace('0,1','0,01'),
+  encoded.replace('0,1','0,0'), encoded.replace('0,1','-0,1'), encoded.replace('0,1','0,1e0'),
+  encoded.replace('0,1','0,1.0'), encoded.replace('65537','65537'.repeat(100)), 0, {}, [], null])
+  assert.equal(compileBlocksJSON(example,bad,65541),null);
+assert.equal(compileBlocksJSON([d(0)],'[[0,65537]]',65537),null);
+assert.equal(compileBlocksJSON([d(0)],'[[0,0]]',0),null);
+assert.equal(compileBlocksJSON([null],'[null]',0),null);
+assert.equal(compileBlocksJSON(example,encoded,65542),null);
+assert.equal(compileBlocksJSON(example,encoded,0x1000001),null);
+assert.equal(compileBlocksJSON([], '[]', 0).length,1);
+assert.equal(compileBlocksJSON([], '[ ]', 0),null);
+const maxRows = Array.from({length:256},(_,i)=>[i*65536,65536]);
+const maxCode = maxRows.map((_,i)=>d(i));
+const stop = (_,ip)=>ip===201;
+assert.deepEqual(compileBlocksJSON(maxCode,JSON.stringify(maxRows),0x1000000,stop),
+                 compileBlocks(maxCode,maxRows,0x1000000,stop));
 console.log('PASS BGI host blocks, arithmetic, barriers, budgets and map validation');

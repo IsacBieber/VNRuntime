@@ -2,6 +2,21 @@
 
 这个扩展让已有的 JavaScript 栈式解释器可以分段执行。宿主继续掌握回调、跳转、存档、画面和输入。模块与严格的 `compileBGI` 编译器可以并用。没有原 VM 和读图的独立新项目可继续采用原有编译器。
 
+## 从紧凑区间表直接生成执行计划
+
+如果区间表是 JSON 文本，宿主可以先验证文件摘要，再把数组部分交给 `compileBlocksJSON(insns, text, byteLength, barrier)`。它按原始 IP 生成同样的计划，省去为每条指令构建临时数组的开销。
+
+```js
+import { compileBlocks, compileBlocksJSON } from './lib/bgi-blocks.mjs';
+
+function prepare(insns, text, byteLength, barrier) {
+  return compileBlocksJSON(insns, text, byteLength, barrier)
+      ?? compileBlocks(insns, JSON.parse(text), byteLength, barrier);
+}
+```
+
+快路径支持 `[[0,4],null,[4,8]]` 这样的连续区间。起点和长度都是无前导零的十进制整数，标签用 `null` 表示。解析遇到空格、换行、指数、其他格式或非法边界返回 `null`。宿主应捕获普通 JSON 解析异常。如果两种编译方式都失败，则按原方式解释并禁止未经验证的已读快进。屏障函数需要是纯函数，失败回退时可能再次调用。并发加载同一映射时应复用编译结果，以保持等待令牌的身份。
+
 ## 一段脚本如何运行
 
 ```js
@@ -37,7 +52,7 @@ const tone = createTone(wasmBytes);  // 可以传 null 使用 JavaScript
 tone.shiftRGBA(imageData.data, -11, -11, 0);
 ```
 
-网页端同步就地处理 `Uint8ClampedArray` 和 `Uint8Array`。模块无导入，内存固定 256 KiB，按 128 KiB 分块。WebAssembly SIMD 不可用或模块无法初始化时自动回到普通循环。短于 4096 字节的输入直接使用普通循环。输入是非预乘 RGBA，不应对预乘像素直接套用这一计算。
+网页端同步就地处理 `Uint8ClampedArray` 和 `Uint8Array`。模块无导入，内存固定 256 KiB，按 128 KiB 分块。WebAssembly SIMD 不可用或模块无法初始化时自动回到普通循环。如果执行中途失败，保留已经写回的块，从失败块的首个像素开始改用普通循环，后续调用也沿用此路径。可以读取 `simd` 查看当前是否仍在使用该实例。短于 4096 字节的输入直接使用普通循环。输入是非预乘 RGBA，不应对预乘像素直接套用这一计算。
 
 ## 在等待输入时校验文本
 
