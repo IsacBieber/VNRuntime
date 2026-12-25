@@ -29,6 +29,8 @@ def assemble(full=False, paint=False, validate=False, ui=False):
         step('trusted TJS2 and JNI boundary', build_rules.desktop)
     else:
         step('WebAssembly core and frame planner', wasm)
+    import tone
+    step('Build the optional RGBA8 SIMD module', tone.build)
     js('tools/examples.mjs')
     if paint or any(not (OUT/'media'/(name+'.png')).is_file() for name in ('dusk','night','dawn','beamsea','beambay','boat')):
         js('tools/paint.mjs')
@@ -42,6 +44,8 @@ def assemble(full=False, paint=False, validate=False, ui=False):
         else:
             js('tools/pack.mjs',project,'out/'+dest,'--android')
     if validate:
+        for check in ('bgi-blocks', 'tone', 'precheck'):
+            js('tests/' + check + '.mjs')
         js('tests/regions.mjs', *(['--native'] if full else []))
         js('tests/motion.mjs', *(['--native'] if full else []))
         for test in ['edge','portable','timeline','resources','macros','alpha']:

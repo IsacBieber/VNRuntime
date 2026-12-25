@@ -1,0 +1,60 @@
+# VNRuntime · BGI 宿主接入
+
+这个扩展让已有的 JavaScript 栈式解释器可以分段执行。宿主继续掌握回调、跳转、存档、画面和输入。模块与严格的 `compileBGI` 编译器可以并用。没有原 VM 和读图的独立新项目可继续采用原有编译器。
+
+## 一段脚本如何运行
+
+```js
+import { compileBlocks, runBlock } from './lib/bgi-blocks.mjs';
+
+const insns = [{ t:'d', v:7 }, { t:'d', v:2 }, { t:'ar', op:'sub' }, { t:'c' }];
+const spans = [[0,4], [4,4], [8,4], [12,4]];
+const plan = compileBlocks(insns, spans, 16);
+const vm = { ip:0, localBase:0, stack:[], insns };
+const steps = runBlock(plan, vm, 32, 16);
+// steps === 3，vm.ip === 3，vm.stack 为 [5]。下一次由原 VM 处理 c。
+```
+
+1. 宿主先核对脚本字节、原生指令区间表和身份。每条指令对应 `[起点,长度]`，单位为原生字节。纯标签占一个 IP，区间为 `null`。区间必须连续覆盖代码，单条长度为 1 到 65,536 字节，当前支持的代码总长上限为 16 MiB。输入必须是可信且不再修改的普通 JSON 记录。
+2. `compileBlocks(insns, spans, byteLength, barrier)` 编译失败时返回 `null`。宿主继续按原方式逐条解释。可选的 `barrier(insns, ip)` 返回真时强制把该条交还宿主，比如一次画面恢复后需要执行的清理。计划是每个 IP 4 字节的 Uint32Array，末尾多一个结束位置，不引用脚本、字符串、图像或 VM。
+3. 只在允许执行时调用 `runBlock(plan, vm, budget, until)`。检查脚本归属、取消标记和阻塞状态由宿主完成。IP 和预算用非负整数，预算以原指令条数计。`until` 是允许执行到的原生字节结束位置，未读边界落在一条指令内部时该条不会执行。无限制时传代码总长。返回值为实际推进条数。返回 0 时走一次原解释器的输入和未读检查，再决定是否执行。
+4. 字符串、常量、地址、调试操作和已识别算术沿用主机的 JavaScript 数字语义。带附加字段的记录、标签、系统命令、调用和分支都会停止批量执行。宿主负责完成回调后再记已读。处理中断时保留原 IP、原栈和原操作码。
+5. 重新加载同一份脚本时，先核对源摘要，再调用 `matchesBlocks(plan, insns, barrier)` 核对布局。它不验证字面量的内容。更换脚本、区间、屏障或引擎版本后，不得复用以前的计划。只把已读范围、IP 和 VM 状态写进存档。
+
+## 颜色调整
+
+```cpp
+#include "vn_tone.h"
+// pixels 指向 count 个连续的 straight RGBA8 像素。
+bool ok = vnr::shiftRGBA(pixels, count, 20, 1, 0);
+```
+
+可用 `include("core/host.cmake")` 和 `VNRuntime::host`，也可以直接把 `core` 加入 C++17 头文件搜索路径。每通道增量是 −255 至 255 的整数。结果限幅在 0 至 255，透明度不变。原生代码在编译时选择 x86 SSE2、ARM64 NEON 或普通循环。调用方保证缓冲区长度和所有权。
+
+```js
+import { createTone } from './web/tone.mjs';
+const tone = createTone(wasmBytes);  // 可以传 null 使用 JavaScript
+tone.shiftRGBA(imageData.data, -11, -11, 0);
+```
+
+网页端同步就地处理 `Uint8ClampedArray` 和 `Uint8Array`。模块无导入，内存固定 256 KiB，按 128 KiB 分块。WebAssembly SIMD 不可用或模块无法初始化时自动回到普通循环。短于 4096 字节的输入直接使用普通循环。输入是非预乘 RGBA，不应对预乘像素直接套用这一计算。
+
+## 在等待输入时校验文本
+
+`web/precheck.mjs` 的 `createTextPrecheck(spawn)` 接受一个返回独立 Worker 的工厂。调用 `schedule(key, text, byteLength, signal)` 后等待 100 毫秒，再让 Worker 处理一份不可变字符串。文本按实际 UTF-8 字节计，范围为 512 KiB 到 4 MiB。一次只保留最近一份，最长 30 秒。收到回复、超时 4 秒、取消或调用 `discard()` 都会终止工作线程。
+
+工作线程收到 `{type:'validate', key, text}`，使用和主线程相同的完整校验器。通过后回复 `{type:'validated', key, ok:true}`。宿主在事务里重新读取数据，核对槽位、版本和当前操作，再用 `consume(key, actualText)` 取一次结果。只有文本逐字相同、操作相同且已通过时才返回真。返回假时必须在事务内正常校验。不要为了等 Worker 而中断事务，也不要把检查结果写入存档。此功能用于减少交互等待，主线程在展示选项前仍需保存完整快照。
+
+## 离线复核
+
+在扩展包根目录运行这些命令。已附小型 WebAssembly 模块，使用 Node.js 22 或更新版本即可运行前三项。
+
+```text
+node tests/bgi-blocks.mjs
+node tests/tone.mjs
+node tests/precheck.mjs
+python -B tools/tone.py --clang <含有 wasm32 目标和 wasm-ld 的 clang++ 路径>
+c++ -std=c++17 -O2 -Icore tests/tone.cpp -o tone-test
+```
+
+重新编译后可再次运行第二项。原生测试需运行生成的 tone-test，并保持断言开启。若有本机旧 VM 的 `vm.js`，将 `VN_BGI_SOURCE` 指向所在目录，再运行 `node tests/bgi-blocks-oracle.mjs`。该检查使用独立生成的 1024 份指令流。扩展包不含任何游戏、素材、存档、外部解释器或签名材料。

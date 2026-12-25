@@ -4,6 +4,17 @@ VNRuntime 是一个 C++17 视觉小说运行时。KAG 文本和 BGI 风格的栈
 
 [编写剧本](docs/AUTHORING.md) · [架构与边界](docs/ENGINE.md) · [图像管线](docs/IMAGE_PIPELINE.md) · [回放与实测](docs/REPLAY.md) · [MIT 许可证](LICENSE)
 
+## 接入已有的 BGI 宿主
+
+[分段执行、像素调色与后台校验](docs/BGI_HOST.md) 允许已有 JavaScript 解释器继续使用原程序位置与存档。引擎批量处理无回调的栈操作，遇到分支、扩展字段或宿主指定的边界就交回控制权。调色可独立使用 C++17、WebAssembly SIMD 或 JavaScript。
+
+以下命令只构建这个扩展，依赖 Python、Node.js 和支持 wasm32 的 Clang。第二条会检查打包后的模块，输出 `out/VNRuntime-BGI-host.zip`。
+
+```sh
+python -B tools/tone.py
+python -B tools/bgi_host.py
+```
+
 ## 构建第一个示例
 
 在仓库根目录运行。网页构建使用 Python 3.11+、Node.js 22.2+、支持 wasm32 的 Clang、wasm-ld，以及绘制示例插画用的 Chromium 或 Chrome。没有 npm 依赖。
