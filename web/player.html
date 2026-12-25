@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; media-src data:">
+<meta name="theme-color" content="#101d33">
+<title>VNRuntime</title>
+<style>/* @style */</style>
+</head>
+<body>
+<main id="stage" class="boot">
+  <canvas id="scene" width="1600" height="900" aria-label="场景"></canvas>
+  <section id="home" hidden>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 44 44" width="44" height="44" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 22h3m4-6v12m5-19v26m6-31v36m6-29v22m5-16v10m5-5h2"/>
+        </svg>
+        <span id="edition"></span>
+      </div>
+      <div class="switch" id="formats" aria-label="脚本版本"></div>
+      <button class="circle" id="sound" aria-label="声音"></button>
+    </header>
+    <div class="mast">
+      <div class="overline" id="subtitle"></div>
+      <h1 id="title"></h1>
+      <div class="tuner"><i></i><b></b><i></i></div>
+    </div>
+    <div class="actions">
+      <button id="start" class="primary"></button>
+      <button id="resume" hidden>继续上次</button>
+      <button id="loadHome">读取存档</button>
+    </div>
+    <footer><span>VNRuntime　<span id="platform"></span></span>
+      <button id="endings" hidden></button>
+    </footer>
+  </section>
+  <section id="reader" hidden>
+    <button id="field" aria-label="继续阅读"></button>
+    <div id="tag" hidden></div>
+    <div id="dialogue" hidden>
+      <strong id="speaker"></strong>
+      <p id="message" aria-live="polite"></p><span id="caret" aria-hidden="true"></span>
+    </div>
+    <div id="question" hidden>
+      <h2 id="prompt"></h2><div id="options"></div>
+    </div>
+    <nav id="tools" aria-label="阅读工具">
+      <button data-do="history">历史</button><button data-do="saveQuick">快存</button>
+      <button data-do="loadQuick">快读</button><button data-do="save">保存</button>
+      <button data-do="load">读取</button><button data-do="auto" aria-pressed="false">自动</button>
+      <button data-do="fast" aria-pressed="false">快进</button><button data-do="home">标题</button>
+    </nav>
+  </section>
+  <section id="end" hidden>
+    <div><div class="overline">END</div><h2 id="endTitle"></h2>
+      <button id="backTitle" class="primary">返回标题</button>
+      <button id="endLoad">读取存档</button>
+    </div>
+  </section>
+  <div id="scrim" hidden>
+    <section role="dialog" aria-modal="true" aria-labelledby="sheetTitle" id="sheet">
+      <div class="sheetHeader"><h2 id="sheetTitle"></h2><button id="transfer" hidden></button><button id="close" class="circle" aria-label="关闭">×</button></div>
+      <div id="content"></div>
+    </section>
+  </div>
+  <section id="fault" role="alertdialog" aria-labelledby="reason" hidden>
+    <div><h2 id="reason">画面暂时无法打开</h2>
+      <p>上一个可续读位置已保留。</p>
+      <button class="primary" id="retry">重试</button>
+      <button id="abortScene">返回标题</button>
+    </div>
+  </section>
+  <input type="file" id="fileInput" accept=".vnsave" hidden>
+  <div id="toast" role="status" hidden></div>
+  <div id="boot" role="status">正在打开…</div>
+</main>
+<script>/* @program */</script>
+</body>
+</html>

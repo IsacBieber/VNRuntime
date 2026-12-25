@@ -1,0 +1,13 @@
+{
+  "id": "postcard",
+  "edition": "r1",
+  "android": { "icon": "postcard-icon.xml", "version": "0.4.0", "code": 4 },
+  "title": "退潮来信",
+  "subtitle": "LETTERS AT LOW TIDE",
+  "station": "云岬邮局",
+  "start": "拆开来信",
+  "poster": "evening",
+  "endings": ["纸船到岸", "十年之约"],
+  "programs": [{"id": "linked", "label": "KAG + BGI", "source": "mail.story.json"}],
+  "assets": {"evening": "../out/media/dusk.png"}
+}

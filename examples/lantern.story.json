@@ -1,0 +1,7 @@
+{
+  "entry": "lantern.ks",
+  "chapters": [
+    {"id": "lantern.ks", "file": "lantern.ks", "language": "kag"},
+    {"id": "lights", "file": "lights.bgi.json", "language": "bgi"}
+  ]
+}

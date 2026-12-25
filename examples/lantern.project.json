@@ -1,0 +1,25 @@
+{
+  "id": "lantern",
+  "edition": "r1",
+  "android": { "icon": "lantern-icon.xml", "version": "0.4.0", "code": 2 },
+  "title": "风灯邮差",
+  "subtitle": "THE SKY POST",
+  "station": "云岬夜航　/　十九号信箱",
+  "start": "点亮风灯",
+  "poster": "festival",
+  "rules": "rules.json",
+  "endings": ["十九号信箱", "一封回信"],
+  "programs": [{ "id": "sky", "label": "风灯邮差", "source": "lantern.story.json" }],
+  "assets": {
+    "festival": "../out/media/festival.png",
+    "night": "../out/media/night.png",
+    "dawn": "../out/media/dawn.png",
+    "gold": "../out/media/gold.png",
+    "small": "../out/media/small.png",
+    "pair": "../out/media/pair.png",
+    "nocturne": "../out/media/nocturne.wav",
+    "relay": "../out/media/relay.wav",
+    "signal": "../out/media/signal.wav",
+    "wave": "../out/media/wave.wav"
+  }
+}

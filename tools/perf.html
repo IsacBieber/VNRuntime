@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'">
+<title>VNRuntime 0.4.0 · 底层性能对比</title>
+<style>
+:root{color-scheme:light;--fog:#f3f6f7;--paper:#fff;--ink:#182e3e;--pale:#526674;--hair:#dce5e7;--blue:#5f748c;--green:#006c60;--aqua:#41d4bc;--orange:#a9542b;--lift:0 2px 5px #173f5010}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fog);font-family:Inter,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--ink);font-size:15px;line-height:1.68;font-variant-numeric:tabular-nums}
+main,header{width:min(1160px,94%);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:24px 0 18px;gap:14px}
+.brand{display:flex;align-items:center;gap:10px;font-size:19px;letter-spacing:-.4px;font-weight:750}
+.brand svg{width:36px;height:36px}
+a{color:var(--green);text-decoration-thickness:1px;text-underline-offset:4px}
+header a{font-size:14px} .version{font-size:12px;letter-spacing:.4px;color:var(--pale);font-weight:600}
+h1,h2,h3,p,figure{margin:0} h1{font-size:clamp(26px,3.2vw,38px);line-height:1.36;letter-spacing:-.6px}
+h2{font-size:22px;line-height:1.5} h3{font-size:16px}
+p{color:var(--pale)} .sub{font-size:13px;margin-top:5px}
+.hero{background:#132c3c;color:#fff;padding:clamp(20px,3vw,36px);border-radius:20px;box-shadow:var(--lift)}
+.lead{line-height:1.85;margin-top:9px;color:#d1dee4;max-width:66em}
+.kicker{color:#8fdfd5;font-size:12px;font-weight:650;letter-spacing:2px;margin-bottom:11px}
+.flow{display:grid;grid-template-columns:minmax(240px,0.9fr) minmax(0,1.5fr);align-items:center;gap:24px;margin-top:20px}
+.hero p.sub{color:#b6cbd6} .hero small{color:#b6cbd6}
+.value{font-size:clamp(38px,5vw,62px);letter-spacing:-2px;font-weight:640;line-height:1.36;color:#6ae4c7}
+.scale{color:#e4eff1;font-size:18px}
+.rail{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.seg{display:inline-flex;gap:4px;padding:4px;background:#e5ecee;border-radius:11px;max-width:100%}
+button{background:transparent;font:inherit;color:var(--pale);font-size:14px;font-weight:600;border:0;cursor:pointer;border-radius:8px;padding:6px 14px;line-height:1.42;min-height:35px}
+button:hover{color:var(--ink);background:#ffffff80} button[aria-pressed=true]{background:var(--paper);color:var(--green);box-shadow:var(--lift)}
+button:focus-visible,a:focus-visible{outline:3px solid #f59b42;outline-offset:2px}
+.hero .seg{background:#253f51}
+.hero button{color:#d6e5ef} .hero button:hover{background:#34586a}
+.hero button[aria-pressed=true]{color:#0d2936;background:#ccf3ed}
+figure{min-width:0;border:1px solid #ffffff24;border-radius:14px;padding:14px 18px 8px;background:#ffffff04}
+figcaption{font-size:13px;color:#d6e5ef}
+#trend svg{display:block;width:100%;max-height:220px}
+.dot{width:9px;height:9px;margin-right:6px;border-radius:3px;display:inline-block;background:currentColor}
+.legend{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+.legend span{white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0 32px}
+.tile,.sheet,.note{border-radius:15px;background:var(--paper);border:1px solid var(--hair);box-shadow:var(--lift)}
+.tile,.note{padding:19px 22px}.tile h3{font-weight:600}.tile strong{display:block;font-size:clamp(22px,2vw,27px);font-weight:650;letter-spacing:-.7px;line-height:1.4;color:var(--green);margin:8px 0 4px}
+.tile p,.note p{font-size:13px}
+.sheet{margin:17px 0 18px;overflow:hidden}
+.group{padding:16px 22px 13px;display:flex;align-items:center;gap:15px;justify-content:space-between}
+.group a{font-size:13px;flex-shrink:0}
+.detail{font-size:13px;color:var(--pale)}
+.trow{display:grid;grid-template-columns:1.25fr 1.4fr .96fr .96fr 1.36fr .6fr;gap:16px;align-items:center;padding:12px 22px;border-top:1px solid #ebf0f1;text-align:right}
+.trow:first-child{background:#f6f9f9;color:var(--pale);font-size:12px;line-height:1.4;padding-block:10px}
+.trow:not(:first-child):hover{background:#f4faf9}
+.trow b{font-weight:650}
+.trow small{color:var(--pale);display:block;font-size:12px;font-weight:400}
+.trow div:first-child,.trow div:nth-child(2){text-align:left}
+.bars{display:flex;flex-direction:column;gap:4px}
+.bars i{display:block;height:7px;background:#8a9cb0;border-radius:2px}
+.bars i+ i{background:#138b79}
+.good{color:var(--green)} .bad{color:var(--orange)} .same{color:var(--pale)}
+.section{margin:26px 0 12px}
+.note p+p{margin-top:8px} .note h3{margin:3px 0 6px}
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+footer{font-size:13px;color:var(--pale);padding:24px 2px 48px}
+@media(max-width:950px){
+.trow{grid-template-columns:1.35fr 1fr 1fr 1.2fr .6fr;gap:9px}
+.trow div:nth-child(2){display:none}
+.tile{padding:16px} .tile strong{font-size:20px}
+}
+@media(max-width:760px){
+header{padding:16px 0}.brand{font-size:16px;gap:7px}.version{font-size:11px}header a{font-size:12px}
+.flow,.tiles,.notes{grid-template-columns:1fr;gap:10px}
+.tiles{margin-bottom:20px} .tile strong{margin:2px 0;font-size:23px}.tile{padding:13px 17px}
+figure{padding:10px 8px 4px}
+.hero{border-radius:16px} .rail{gap:10px} .hero .rail{gap:7px}
+.detail,figcaption{font-size:12px}.group{padding:13px 14px;align-items:flex-start;gap:6px}
+.seg button{padding-inline:10px;font-size:13px}
+.trow{grid-template-columns:1fr 1fr 1.4fr;gap:5px 8px;padding:11px 14px;font-size:14px}
+.trow:first-child{display:none}.trow div:first-child{grid-column:1 / 3}
+.trow div:first-child small{display:inline;margin-left:6px}
+.trow div:nth-child(2){display:flex;grid-column:1 / -1;grid-row:2;gap:3px;margin:4px 0}
+.bars i{height:5px}.trow div:last-child{grid-column:3;grid-row:1;font-size:12px;color:var(--pale)}
+.trow div:last-child:after{content:' 轮更快'}
+.trow div:nth-child(3),.trow div:nth-child(4){text-align:left}
+.trow div:nth-child(3):before,.trow div:nth-child(4):before{content:'基线';display:block;font-size:11px;color:var(--pale)}
+.trow div:nth-child(4):before{content:'优化后'}
+.trow small{font-size:11px}.trow div:nth-child(5) small{font-size:10px;white-space:nowrap}
+}
+@media print{body{background:#fff}button:not([aria-pressed=true]){display:none} .hero,.bars i{print-color-adjust:exact} .tile,.trow,.note,figure{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="brand"><svg viewBox="0 0 36 36" role="img" aria-label="VN"><rect width="36" height="36" rx="10" fill="#123243"/><path d="M6 11l6 15 6-15v15l6-15 6 15" stroke="#75e6c8" fill="none" stroke-width="2.6" stroke-linejoin="round"/></svg>VNRuntime <span class="version">0.4.0</span></div><a href="summary.json">原始汇总 ↗</a></header>
+<main>
+<section class="hero">
+<div class="kicker">KIRIKIRI Z　/　WINDOWS x64　/　CPU 对照</div>
+<h1>同一段交互，脚本和合成用了多久？</h1>
+<p class="lead">在 1280 × 720 离屏画布上依次模拟菜单、履历和场景切换。两边执行同一份 TJS2 脚本，逐帧核对返回值、绘制次数和整幅画面校验值。</p>
+<div class="flow">
+<div><div class="seg" id="isa"><button data-key="avx2">AVX2</button><button data-key="sse2">SSE2</button></div>
+<div aria-live="polite" id="headline"></div></div>
+<figure><figcaption class="rail"><span>每轮中位数 · 毫秒</span><span class="legend"><span style="color:#b0c4d8"><i class="dot"></i>吉里吉里 Z</span><span style="color:#6ae4c7"><i class="dot"></i>VNRuntime</span></span></figcaption><div id="trend"></div></figure>
+</div>
+</section>
+<div class="tiles" id="tiles"></div>
+<div class="rail section"><h2>分项耗时</h2><div id="metric" class="seg"><button data-key="median_ns">中位数</button><button data-key="p95_ns">P95</button></div></div>
+<div id="base" class="seg"><button data-key="kr">对比吉里吉里 Z</button><button data-key="vn">对比上一版框架</button></div>
+<p class="sub" id="method"></p>
+<p class="sub">表中显示整批耗时，单位为毫秒。上下两条分别代表基线和优化后，每行单独缩放。切换 P95 只影响时间和条形图。配对变化始终比较各轮的中位数，负数代表耗时减少。</p>
+<div id="groups"></div>
+<h2 class="section">怎么看这组数据</h2>
+<div class="notes"><div class="note" id="methodology"></div><div class="note" id="scope"></div></div>
+<footer id="device"></footer>
+</main>
+<noscript>请启用 JavaScript 或直接查看同目录的 summary.json。</noscript>
+<script id="measurements" type="application/json">@@MEASUREMENTS@@</script>
+<script>
+(function main(){
+  "use strict";
+  const $=id=>document.getElementById(id);
+  const data=JSON.parse($('measurements').textContent);
+  const {extra,summary,pairs,passes,memory,cross}=data;
+  const chosen={isa:"avx2",base:"kr",metric:"median_ns"};
+  const titles={cold:"新建规则环境",loopMath:"整数循环",cardObjects:"创建菜单卡片",arrays:"数组操作",slots:"动态字段",lookup:"按名称查找",saveLoad:"字典复制和访问",scene:"菜单脚本",rowHot:"重复混合同一行",badges:"小图标",sprite:"稀疏立绘",opaque:"完全不透明",transparent:"完全透明",mixed720:"混合透明度 720p",mixed1080:"混合透明度 1080p",scene64:"64 帧综合场景",open100k:"载入十万句台词",textNext:"台词推进",voiceNext:"带语音标记推进",view:"读取公开状态",nextView:"推进并读取状态",history256:"读取履历",save256:"保存进度",load256:"恢复进度",unchanged:"画面无变化",glyph:"局部文字",twoCorners:"两个对角区域",twoColumns:"两列",twoRows:"两行",nineReverse:"九块倒序行",portrait:"立绘区域",transition:"整屏更新",checkTape:"校验程序",open12k:"加载 1.2 万句台词",fullFrame:"获取完整状态",history:"批量读取履历",save:"保存进度",restore:"恢复进度"};
+  const list={engine_scene_avx2:"综合场景 · AVX2",engine_scene_sse2:"综合场景 · SSE2",tjs_speed:"TJS2 脚本",blend_speed_avx2:"像素混合 · AVX2",blend_speed_sse2:"像素混合 · SSE2",core_speed:"原生 C++ 剧情核心",web_speed:"Node.js 与 WebAssembly",surface_speed:"局部画面更新"};
+  const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const num=v=>v.toLocaleString("en-US");
+  const time=v=>(Math.round(v/1000)/1000).toFixed(3);
+  const signed=v=>(v>0?'+':'')+v.toFixed(2)+'%';
+  const by=v=>v>=1048576?(v/1048576).toFixed(2)+' MiB':num(v/1024)+' KiB';
+  function plot(points) {
+    const width=570,height=196, left=45,right=555,top=13,bottom=165;
+    const lo=Math.max(0, Math.floor(Math.min(...points.flat())-0.5)), hi=Math.ceil(Math.max(...points.flat())+0.5);
+    const x=i=>left+i*(right-left)/(pairs-1), y=v=>bottom-(bottom-top)*(v-lo)/(hi-lo);
+    let svg=`<svg role="img" aria-label="两边每轮的中位时间折线" viewBox="0 0 ${width} ${height}">`;
+    for(let i=0;i<=4;i++) {
+      const value=lo+(hi-lo)*i/4, row=y(value);
+      svg+=`<path d="M${left} ${row}H${right}" stroke="#436071" stroke-dasharray="2 4"/><text x="${left-8}" y="${row+4}" text-anchor="end" fill="#bbcfdb" font-size="13">${value.toFixed(1)}</text>`;
+    }
+    for (const i of new Set([0,Math.floor((pairs-1)/2),pairs-1])) {
+      svg+=`<text x="${x(i)}" y="187" text-anchor="middle" font-size="13" fill="#bbcfdb">${i+1}</text>`;
+    }
+    ['#b0c4d8','#6ae4c7'].forEach((color,col)=>{
+      const line=points.map((p,i)=>`${x(i)},${y(p[col])}`).join(' ');
+      svg+=`<polyline points="${line}" fill="none" stroke="${color}" stroke-width="2.25" stroke-linejoin="round"/>`;
+      points.forEach((p,i)=>{svg+=`<circle cx="${x(i)}" cy="${y(p[col])}" r="3.35" fill="${color}"><title>第 ${i+1} 轮 · ${col?'VNRuntime':'吉里吉里 Z'} ${p[col].toFixed(3)} ms</title></circle>`});
+    });
+    $('trend').innerHTML=svg+'</svg>';
+  }
+  function headline() {
+    const key='engine_scene_'+chosen.isa, r=summary[key].scene64;
+    const [a,b]=r.median_ns;
+    const [c,d]=r.p95_ns;
+    const diff=r.paired_change_pct;
+    $('headline').innerHTML=`<p class="sub">64 帧总耗时 · 配对变化</p><div class="value">${signed(diff)}</div><div class="scale">${time(a)} → ${time(b)} ms</div><p class="sub">中位数 · ${r.pairs_faster} / ${pairs} 轮更快<br>P95　${time(c)} → ${time(d)} ms</p>`;
+    plot(extra[key].points);
+  }
+  function tiles() {
+    const [a,b]=memory.isolated.median_growth_bytes;
+    const [c,d]=memory.persistent.median_growth_bytes;
+    const s=data.staging.map(group=>group.find(x=>x.startsWith('twoCorners ')).split(' ').map(Number));
+    const tile=(title,big,sub)=>`<div class="tile"><h3>${title}</h3><strong>${big}</strong><p>${sub}</p></div>`;
+    $('tiles').innerHTML=tile("4,096 次独立调用 · 私有内存增量",`${by(a)} → ${by(b)}`,`与吉里吉里 Z 对照。若复用同一环境运行 8,192 轮，增量分别为 ${by(c)} 和 ${by(d)}。`)+tile("1080p 对角更新 · 提交像素",`${num(s[0][3])} → ${num(s[1][3])}`,`与上一版框架对照。每帧提交从 ${s[0][5]} 次变为 ${s[1][5]} 次，只计入 CPU 暂存与内存接收端。`)+tile("存档对照 · 核心及三个示例",`${num(cross.saves)} 份逐字节一致`,`新旧核心另有 ${num(cross.restored)} 次交叉恢复。三个示例在 12 条路线进行了 312 次双向续跑。`);
+  }
+  function group(key, pack=data, prefix="") {
+    const {summary, extra, pairs}=pack;
+    let rows=`<div class="trow"><div>测试项目</div><div>批次耗时 · ms</div><div>基线</div><div>优化后</div><div>配对变化 / 95% 区间</div><div>更快轮数</div></div>`;
+    for(const [kind,r] of Object.entries(summary[key])) {
+      const [a,b]=r[chosen.metric], m=Math.max(a,b);
+      const [low,high]=r.bootstrap_95_pct;
+      const cls=high<0?'good':low>0?'bad':'same';
+      const size=extra[key].sizes[kind];
+      const units=key.startsWith("blend_")?" 像素":key.startsWith("engine_")||key==="surface_speed"?" 帧":" 次";
+      rows+=`<div class="trow"><div><b>${esc(titles[kind]||kind)}</b><small>${num(size)}${units}</small></div>
+      <div class="bars"><i style="width:${100*a/m}%"></i><i style="width:${100*b/m}%"></i></div>
+      <div>${time(a)}</div><div><b>${time(b)}</b></div><div><b class="${cls}">${signed(r.paired_change_pct)}</b><small>${signed(low)} ～ ${signed(high)}</small></div><div>${r.pairs_faster}/${pairs}</div></div>`;
+    }
+    return `<section class="sheet"><div class="group"><h3>${list[key]}</h3><a href="${prefix}${key}.json">原始计时 ↗</a></div><div>${rows}</div></section>`;
+  }
+  function render() {
+    for(const id in chosen) for(const button of $(id).querySelectorAll('button')) button.setAttribute("aria-pressed",String(chosen[id]===button.dataset.key));
+    const kr=chosen.base==='kr';
+    $('method').textContent=kr?"基线为本机吉里吉里 Z 的 TJS2 和对应指令集的 HDA 混合函数。综合场景通过 VNRuntime::pixels 选择行函数。":"基线为改动前的 VNRuntime。使用相同的公开接口和输入，Web 测试未包含浏览器绘图。";
+    $('groups').innerHTML=Object.keys(list).filter(key=>kr!==['core_speed','web_speed','surface_speed'].includes(key)).map(k=>group(k)).join('');
+    if(kr && data.linux) {
+      const pack=data.linux;
+      const intro='<div class="rail section"><h2>Linux 复测</h2><a href="linux/verified.json">逐帧记录 ↗</a></div><p class="sub">同一台机器的 WSL 环境，GCC 13.3，统一采用 -O3。每个程序运行 '+pack.pairs+' 轮，每轮采样 '+pack.passes+' 次。两种指令集的逐帧结果与 Windows 一致。</p>';
+      $('groups').insertAdjacentHTML('beforeend',intro+Object.keys(pack.summary).map(k=>group(k,pack,"linux/")).join(''));
+    }
+    headline();
+  }
+  tiles();
+  for(const id in chosen) $(id).addEventListener("click",e=>{const key=e.target.closest('button')?.dataset.key; if(key){chosen[id]=key;render()}});
+  $('methodology').innerHTML=`<h3>Windows 计时和波动</h3><p>${pairs} 轮独立进程，依次交换运行先后。每轮预热后各取 ${passes} 个样本。表中耗时统计各自 ${pairs*passes} 个样本，P95 为升序排名达到 95% 的耗时。</p><p>配对变化先算每轮两侧中位耗时的比值，再对这些比值取中位数。按轮重采样 4,000 次估算区间。灰色表示区间包含零，当前数据无法确定变化方向。内存另测 6 轮，报告预热后的进程私有提交增量中位数。</p>`;
+  $('scope').innerHTML=`<h3>核对范围</h3><p>每组综合场景共 ${num(data.sceneWork[0])} 次绘制，混合 ${num(data.sceneWork[1])} 个像素。两种指令集分别额外核对 ${num(data.pixelChecks)} 个像素。只覆盖保留目标透明度的整数混合模式。</p><p>未包含完整 KAG 插件、文件读取、GPU 提交或安卓设备。批次耗时不能换算成游戏帧率。剧情 Wasm 从 ${num(data.wasm_bytes[0])} 增至 ${num(data.wasm_bytes[1])} 字节。</p>`;
+  $('device').textContent=`${data.cpu} · Windows x64 · ${data.compiler} · Node ${data.node} · 离线报告`;
+  render();
+})();
+</script>
+</body>
+</html>

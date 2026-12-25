@@ -1,0 +1,42 @@
+{
+  "id": "radio",
+  "android": { "version": "0.4.0", "code": 4 },
+  "edition": "r1",
+  "rules": "rules.json",
+  "title": "潮汐电台",
+  "subtitle": "TIDAL RADIO",
+  "station": "FM 87.6　/　云岬站",
+  "start": "开始收听",
+  "poster": "dusk",
+  "endings": [
+    "结局一　明日同频",
+    "结局二　两个人的候船室",
+    "结局三　同一片海",
+    "结局四　潮声档案"
+  ],
+  "programs": [
+    {
+      "id": "kag",
+      "label": "KAG",
+      "source": "radio.ks"
+    },
+    {
+      "id": "bgi",
+      "label": "BGI",
+      "source": "radio.bgi.json"
+    }
+  ],
+  "assets": {
+    "dusk": "../out/media/dusk.png",
+    "night": "../out/media/night.png",
+    "dawn": "../out/media/dawn.png",
+    "beamsea": "../out/media/beamsea.png",
+    "beambay": "../out/media/beambay.png",
+    "boat": "../out/media/boat.png",
+    "drift": "../out/media/drift.wav",
+    "nocturne": "../out/media/nocturne.wav",
+    "relay": "../out/media/relay.wav",
+    "signal": "../out/media/signal.wav",
+    "wave": "../out/media/wave.wav"
+  }
+}

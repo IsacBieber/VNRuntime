@@ -1,0 +1,18 @@
+// Trusted, self-contained rule module. One integer in, one result out.
+class Receiver {
+    var band, readings;
+    function Receiver(value) {
+        band = value % 3;
+        readings = [11, 17, 23];
+    }
+    function sample(correction) {
+        var params = %["strength" => readings[band], "offset" => correction];
+        return params.strength + params.offset;
+    }
+}
+function tune(value) {
+    var radio = new Receiver(value);
+    var strength = radio.sample(2);
+    invalidate radio;
+    return strength;
+}

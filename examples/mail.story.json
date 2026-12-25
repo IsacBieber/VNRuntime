@@ -1,0 +1,8 @@
+{
+  "entry": "mailbox.ks",
+  "chapters": [
+    {"id": "mailbox.ks", "file": "mailbox.ks", "language": "kag"},
+    {"id": "counter.json", "file": "counter.bgi.json", "language": "bgi"},
+    {"id": "stamp.ks", "file": "stamp.ks", "language": "kag"}
+  ]
+}

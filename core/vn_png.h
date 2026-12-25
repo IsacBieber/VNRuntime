@@ -1,0 +1,246 @@
+#pragma once
+// Optional PNG pixel stage. The host's PNG implementation still reads and
+// validates the header, palette, metadata, bit depth, colour type and mode.
+// The input here must start exactly at the first IDAT length field. Only an
+// uninterrupted IDAT sequence followed by an empty IEND is accepted.
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <new>
+
+#if !defined(VNR_PNG_SCALAR) && (defined(__ARM_NEON) || defined(VNR_PNG_TEST_VECTOR)) &&                   \
+    (defined(__clang__) || (defined(__GNUC__) && __GNUC__ >= 9))
+#define VNR_PNG_VECTOR
+#elif !defined(VNR_PNG_SCALAR) &&                                                                          \
+    (defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2))
+#include <emmintrin.h>
+#define VNR_PNG_SSE2
+#endif
+
+namespace vnr::png {
+using Byte = unsigned char;
+constexpr std::size_t maxPacked = 4u << 20;
+constexpr std::size_t maxFiltered = 10u << 20;
+
+inline std::uint32_t be(const Byte* p) noexcept {
+    return (std::uint32_t(p[0]) << 24) | (std::uint32_t(p[1]) << 16) | (std::uint32_t(p[2]) << 8) | p[3];
+}
+inline std::size_t extent(std::uint32_t width, std::uint32_t height, unsigned bpp) noexcept {
+    if ((bpp != 3 && bpp != 4) || !width || !height || width > 65535 || height > 65535)
+        return 0;
+    const auto stride = std::size_t(width) * bpp + 1;
+    return height <= maxFiltered / stride ? stride * height : 0;
+}
+// CRC is supplied by the same backend as the inflater. The input belongs to
+// the caller, is writable, and is no longer needed after this operation.
+template <class Check> std::size_t compact(Byte* data, std::size_t len, Check crc) {
+    if (!data || len > maxPacked)
+        return 0;
+    std::size_t used = 0;
+    std::size_t i = 0;
+    while (len - i >= 12) {
+        const auto* p = data + i;
+        const std::size_t n = be(p);
+        if (n > len - i - 12 || crc(p + 4, n + 4) != be(p + n + 8))
+            return 0;
+        if (be(p + 4) == 0x49454e44u) // IEND
+            return (n == 0 && len - i == 12) ? used : 0;
+        if (be(p + 4) != 0x49444154u)
+            return 0;
+        std::memmove(data + used, p + 8, n);
+        used += n;
+        i += n + 12;
+    }
+    return 0;
+}
+
+inline Byte paeth(int left, int up, int ul) noexcept {
+    // Endpoints win ties. Inside the middle third the nearest value is ul.
+    const int lo = std::min(left, up), hi = std::max(left, up);
+    const int test = 3 * ul - left - up;
+    return Byte(test <= lo ? hi : (test >= hi ? lo : ul));
+}
+#if defined(VNR_PNG_VECTOR)
+template <unsigned Bpp> inline void paethRow(Byte* p, const Byte* prev, std::size_t n) noexcept {
+    // Clang/GCC vector operations also allow this ARM path to be exercised
+    // by host-side tests on machines without the ARM instruction set.
+    using Pixel = Byte __attribute__((vector_size(4)));
+    using Lanes = short __attribute__((vector_size(8)));
+    Lanes left{}, ul{};
+    auto widen = [](const Byte* data) {
+        Pixel x{};
+        std::memcpy(&x, data, Bpp);
+        return __builtin_convertvector(x, Lanes);
+    };
+    for (std::size_t i = 0; i < n; i += Bpp) {
+        const auto up = widen(prev + i);
+        const auto lo = left < up ? left : up;
+        const auto hi = left > up ? left : up;
+        const auto test = ul + ul + ul - left - up;
+        const auto pred = test <= lo ? hi : (test >= hi ? lo : ul);
+        left = (widen(p + i) + pred) & Lanes{255, 255, 255, 255};
+        const Pixel value = __builtin_convertvector(left, Pixel);
+        std::memcpy(p + i, &value, Bpp);
+        ul = up;
+    }
+}
+#elif defined(VNR_PNG_SSE2)
+template <unsigned Bpp> inline void paethRow(Byte* p, const Byte* prev, std::size_t n) noexcept {
+    // One pixel's channels in independent 16-bit lanes. The left pixel is
+    // loop-carried. Up and up-left are from the untouched previous row.
+    const auto zero = _mm_setzero_si128();
+    auto left = zero, ul = zero;
+    const auto widen = [zero](const Byte* b) {
+        std::uint32_t x;
+        std::memcpy(&x, b, sizeof(x));
+        return _mm_unpacklo_epi8(_mm_cvtsi32_si128(int(x)), zero);
+    };
+    const auto limit = n - (Bpp == 3 ? 3u : 0u);
+    for (std::size_t i = 0; i < limit; i += Bpp) {
+        const auto up = widen(prev + i);
+        const auto lo = _mm_min_epi16(left, up);
+        const auto hi = _mm_max_epi16(left, up);
+        const auto triple = _mm_add_epi16(_mm_add_epi16(ul, ul), ul);
+        const auto test = _mm_sub_epi16(triple, _mm_add_epi16(left, up));
+        const auto a = _mm_andnot_si128(_mm_cmpgt_epi16(test, lo), _mm_xor_si128(hi, ul));
+        const auto b = _mm_andnot_si128(_mm_cmpgt_epi16(hi, test), _mm_xor_si128(lo, ul));
+        const auto pred = _mm_xor_si128(_mm_xor_si128(a, b), ul);
+        left = _mm_add_epi8(pred, widen(p + i));
+        ul = up;
+        const auto v = std::uint32_t(_mm_cvtsi128_si32(_mm_packus_epi16(left, zero)));
+        if constexpr (Bpp == 4) {
+            std::memcpy(p + i, &v, 4);
+        } else {
+            std::memcpy(p + i, &v, 2);
+            p[i + 2] = Byte(v >> 16);
+        }
+    }
+    if constexpr (Bpp == 3) {
+        // The last RGB triple might end exactly at the allocation boundary.
+        for (std::size_t i = limit; i < n; ++i)
+            p[i] = Byte(p[i] + (i < Bpp ? prev[i] : paeth(p[i - Bpp], prev[i], prev[i - Bpp])));
+    }
+}
+#endif
+template <unsigned Bpp>
+inline void restore(Byte* p, const Byte* prev, std::size_t n, unsigned filter) noexcept {
+    static_assert(Bpp == 3 || Bpp == 4);
+    if (!filter)
+        return;
+    if (!prev) {
+        if (filter == 2)
+            return;
+        if (filter == 4)
+            filter = 1;
+    }
+    if (filter == 1) {
+        for (std::size_t i = Bpp; i < n; ++i)
+            p[i] = Byte(p[i] + p[i - Bpp]);
+    } else if (filter == 2) {
+        for (std::size_t i = 0; i < n; ++i)
+            p[i] = Byte(p[i] + prev[i]);
+    } else if (filter == 3) {
+        if (!prev) {
+            for (std::size_t i = Bpp; i < n; ++i)
+                p[i] = Byte(p[i] + (p[i - Bpp] >> 1));
+        } else {
+            for (unsigned i = 0; i < Bpp; ++i)
+                p[i] = Byte(p[i] + (prev[i] >> 1));
+            for (std::size_t i = Bpp; i < n; ++i)
+                p[i] = Byte(p[i] + ((p[i - Bpp] + prev[i]) >> 1));
+        }
+    } else {
+#if defined(VNR_PNG_SSE2) || defined(VNR_PNG_VECTOR)
+        paethRow<Bpp>(p, prev, n);
+#else
+        for (unsigned i = 0; i < Bpp; ++i)
+            p[i] = Byte(p[i] + prev[i]);
+        for (std::size_t i = Bpp; i < n; ++i)
+            p[i] = Byte(p[i] + paeth(p[i - Bpp], prev[i], prev[i - Bpp]));
+#endif
+    }
+}
+
+template <unsigned Bpp, bool BlueFirst>
+inline void convert(const Byte* p, Byte* dest, unsigned width) noexcept {
+    for (unsigned x = 0; x < width; ++x, p += Bpp, dest += 4) {
+        dest[0] = p[BlueFirst ? 2 : 0];
+        dest[1] = p[1];
+        dest[2] = p[BlueFirst ? 0 : 2];
+        dest[3] = Bpp == 4 ? p[3] : 255;
+    }
+}
+
+// Prepare privately before the host starts constructing its destination.
+// No partial scanlines or pointers survive a failed attempt.
+class Pixels {
+    std::unique_ptr<Byte[]> filtered_;
+    std::size_t stride_ = 0;
+    unsigned w_ = 0, h_ = 0, channels_ = 0;
+
+  public:
+    template <class Check, class Inflate>
+    bool prepare(Byte* packed, std::size_t bytes, unsigned w, unsigned h, unsigned channels, Check crc,
+                 Inflate inflate) {
+        filtered_.reset();
+        w_ = h_ = channels_ = 0;
+        stride_ = 0;
+        const auto full = extent(w, h, channels);
+        if (!full)
+            return false;
+        const auto z = compact(packed, bytes, crc);
+        if (!z)
+            return false;
+        std::unique_ptr<Byte[]> temp(new (std::nothrow) Byte[full]);
+        if (!temp || !inflate(packed, z, temp.get(), full))
+            return false;
+        const auto stride = full / h;
+        for (std::size_t y = 0; y < full; y += stride)
+            if (temp[y] > 4)
+                return false;
+        filtered_ = std::move(temp);
+        w_ = w;
+        h_ = h;
+        stride_ = stride;
+        channels_ = channels;
+        return true;
+    }
+    explicit operator bool() const noexcept { return bool(filtered_); }
+    unsigned filter(unsigned y) const noexcept { return filtered_ && y < h_ ? filtered_[y * stride_] : 5; }
+
+  private:
+    template <unsigned Bpp, bool BlueFirst, class Sink> bool deliver(Sink& sink) {
+        if (!filtered_)
+            return false;
+        auto data = std::move(filtered_);
+        Byte* prev = nullptr;
+        for (unsigned y = 0; y < h_; ++y) {
+            Byte* p = data.get() + y * stride_ + 1;
+            restore<Bpp>(p, prev, stride_ - 1, p[-1]);
+            auto* out = static_cast<Byte*>(sink(int(y)));
+            if (!out)
+                return false;
+            convert<Bpp, BlueFirst>(p, out, w_);
+            sink(-1);
+            prev = p;
+        }
+        return true;
+    }
+
+  public:
+    template <class Sink> bool write(bool blueFirst, Sink sink) {
+        if (channels_ == 3)
+            return blueFirst ? deliver<3, true>(sink) : deliver<3, false>(sink);
+        return blueFirst ? deliver<4, true>(sink) : deliver<4, false>(sink);
+    }
+};
+} // namespace vnr::png
+#ifdef VNR_PNG_SSE2
+#undef VNR_PNG_SSE2
+#endif
+#ifdef VNR_PNG_VECTOR
+#undef VNR_PNG_VECTOR
+#endif

@@ -1,0 +1,14 @@
+{
+  "id": "firststory",
+  "edition": "draft1",
+  "title": "退潮来信",
+  "subtitle": "LETTERS AT LOW TIDE",
+  "station": "云岬邮局",
+  "start": "拆开来信",
+  "poster": "evening",
+  "endings": ["纸船到岸", "十年之约"],
+  "programs": [
+    {"id": "kag", "label": "KAG", "source": "postcard.ks"}
+  ],
+  "assets": {"evening": "../out/media/dusk.png"}
+}

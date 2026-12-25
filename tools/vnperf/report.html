@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>SANA Edition · 引擎运行体检</title><style>/* CSS */</style></head>
+<body>
+<div class="wrap">
+<header>
+<div class="brand"><svg viewBox="0 0 34 34" fill="none" aria-hidden="true"><path d="M4 10 17 3l13 7v14l-13 7-13-7z" stroke="#57dfbf" stroke-width="2.1"/><path d="M8 18h5l3-8 4 14 2-6h5" stroke="#aac9ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg> VNRuntime <span>APPLICATION LAB</span></div>
+<aside id="when"></aside></header>
+<main>
+<div class="row">
+<div><div class="eyebrow">SANA EDITION &nbsp; / &nbsp; OFFSCREEN</div><h1>引擎运行体检</h1></div>
+<span id="meta" class="tag"></span>
+</div>
+<nav id="series" class="tabs" aria-label="方案选择"></nav>
+<nav id="tabs" class="tabs" aria-label="对照实验"></nav>
+<section aria-live="polite" id="lead"></section>
+<div id="comparison"></div>
+<div id="overview"></div>
+<section class="panel">
+<div class="split-head">
+<h2>时间花在哪一步</h2>
+<div class="tools">
+<label>指标<select id="metric"><option value="time">阶段总耗时</option><option value="p95">单步 P95</option><option value="p99">单步 P99</option><option value="worst">最慢单步</option><option value="active">活跃步 P95</option><option value="pressure">超预算占比</option><option value="sentMiB">纹理提交量</option></select></label>
+<label>预算<select id="budget"><option value="30">33.3 ms</option><option value="50">20.0 ms</option><option value="60" selected>16.7 ms</option><option value="90">11.1 ms</option><option value="120">8.3 ms</option></select></label>
+</div>
+</div>
+<div id="legend"></div>
+<div class="over"><div id="bars"></div><div id="phaseDetails" class="rail"></div></div>
+<div class="mini" id="note"></div>
+</section>
+<div class="duo">
+<section class="panel" id="cost"></section><section class="panel" id="tail"></section>
+</div>
+<section class="panel" id="story">
+<div class="row"><h2>逐个操作看耗时和内存</h2><span class="muted" id="eventTitle"></span></div>
+<div class="duo">
+<div>
+<div id="memory"></div>
+<label for="cursor" class="mini">拖动查看各操作结束时的内存和响应</label>
+<input id="cursor" type="range" min="1" value="1" step="1">
+</div>
+<div class="rail" id="eventStats"></div></div>
+<div id="spikes"></div>
+</section>
+<div id="coverage"></div>
+<div id="wall"></div>
+<div id="other"></div>
+<section class="panel" id="verify"></section>
+<section class="panel mini" id="help"></section>
+<footer>数据和图表随文件保存 · 离线可读 · 无外部请求 · 不包含作品画面、存档正文和音频</footer>
+<noscript>本地查看器需要启用 JavaScript。摘要和数值也保存在同目录的 JSON 文件中。</noscript>
+</main></div>
+<script id="result" type="application/json">/* PAYLOAD */</script>
+<script>/* SCRIPT */</script>
+</body></html>
