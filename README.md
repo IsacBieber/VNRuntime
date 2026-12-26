@@ -15,6 +15,8 @@ python -B tools/tone.py
 python -B tools/bgi_host.py
 ```
 
+运行 `node tests/bgi-bench.mjs --self-test` 检查合成栈指令和故意出错的实现。用 [配对统计](tools/vnperf/README.md) 可以逐项复算耗时，并查看两种执行顺序下的变化。
+
 ## 构建第一个示例
 
 在仓库根目录运行。网页构建使用 Python 3.11+、Node.js 22.2+、支持 wasm32 的 Clang、wasm-ld，以及绘制示例插画用的 Chromium 或 Chrome。没有 npm 依赖。
@@ -61,6 +63,8 @@ python -B tools/android.py examples/postcard.project.json
 ```
 
 输出为 `out/VNRuntime-Postcard-0.4.0.apk`。签名材料保存在本机用户目录，可通过 `VN_KEYDIR` 指定。再次更新同一个应用时需要原签名。打包过程不会自动安装应用。
+
+性能采集可按绘制路径选择 [普通应用窗口](tools/vnperf/android_window.py) 或 [SurfaceView](tools/vnperf/android_frames.py)。前者统计窗口处理耗时，后者统计实际呈现间隔。两个模块都只分析宿主送入的记录。
 
 ## 模块
 
