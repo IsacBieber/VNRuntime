@@ -4,6 +4,25 @@
 
 只想给自己的宿主加性能回归时，先在 VNRuntime 根目录执行 `python -B tests/test_replay_metrics.py`。测试只用 Python 标准库和两步合成数据，不加载作品、工具链、网络或设备。两步输入用于检查接口，不代表任何宿主的性能。
 
+## 分辨同机的不同 Android 版本
+
+[呈现时间工具](android_frames.py) 可用于处理平台适配器已经取得的 SurfaceView 列表和时间记录。它不连接设备。完整包名匹配可区分一个应用和带额外后缀的测试版。附带的[合成回归](../../tests/test_android_frames.py)使用虚拟的图层名和时间戳。
+
+```python
+from vnperf.android_frames import SurfaceTargets, active_layer, parse_latency, Window
+
+targets = SurfaceTargets(["org.example.reader", "org.example.reader.dev"])
+names = targets.layers(reader.layer_listing())
+query = lambda name: parse_latency(reader.latency(name))
+layer, baseline = active_layer(names, query)
+samples = Window(baseline)
+for _ in reader.polls():
+    samples.feed(*query(layer))
+report = samples.summary()
+```
+
+这里的 `reader` 由宿主提供。采集前后都要复核目标图层和应用版本。出现多个候选时，选择器要求同一个图层在两次观察中都有新的呈现记录。多个图层陆续更新、时间戳不前进或有效样本过少时会停止。只保留新时间戳。中断后分段计算，不连接已丢失的历史。超过 250 毫秒的间隔单列，也保留在完整分布中。静止页面可以减少提交，长间隔本身无法区分阅读停顿和卡顿。
+
 ## 给另一个宿主接线
 
 1. 在作品层选取一个最常跑的短流程，再把连续场景、反复开关、跳转和极端资源量作为独立路线。每个条件使用新的进程和隔离样例，记录应用版本、构建摘要、渲染方式、CPU 集合、输入版本、计时策略和样例摘要。把这些放入 `host`。比较双方的名称与二进制摘要分别放在 `name` 和 `build`。
