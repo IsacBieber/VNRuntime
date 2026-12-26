@@ -299,9 +299,11 @@ inline void convert(const Byte* p, Byte* dest, unsigned width) noexcept {
     }
 #endif
     for (unsigned x = 0; x < width; ++x, p += Bpp, dest += 4) {
-        dest[0] = p[BlueFirst ? 2 : 0];
+        // The RGBA tail may be converted in place. Save red before writing blue.
+        const Byte red = p[0], blue = p[2];
+        dest[0] = BlueFirst ? blue : red;
         dest[1] = p[1];
-        dest[2] = p[BlueFirst ? 0 : 2];
+        dest[2] = BlueFirst ? red : blue;
         dest[3] = Bpp == 4 ? p[3] : 255;
     }
 }

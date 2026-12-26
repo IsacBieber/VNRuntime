@@ -166,15 +166,15 @@ template<unsigned Bpp> void run(const Fixture& f) {
             if (row.storage != restoredStorage) fail(label+": conversion changed source");
             ++counts.immutable;
             ++counts.conversions;
-            // Only the RGBA memcpy/no-op path explicitly supports aliasing.
-            // Blue-first conversion is tested with separate source/destination.
-            if constexpr (Bpp == 4) { if (!blue) {
+            if constexpr (Bpp == 4) {
                 Guarded alias(expected, offset);
-                vnr::png::convert<4, false>(alias.data(), alias.data(), width);
-                alias.equals(converted, label+"/alias");
-                alias.guards(label+"/alias");
+                if (blue) vnr::png::convert<4, true>(alias.data(), alias.data(), width);
+                else vnr::png::convert<4, false>(alias.data(), alias.data(), width);
+                const auto context = label + (blue ? "/alias-BGRA" : "/alias-RGBA");
+                alias.equals(converted, context);
+                alias.guards(context);
                 ++counts.aliases;
-            } }
+            }
         }
     }
 }
@@ -320,7 +320,7 @@ int main() {
         const char* mode = "default";
 #endif
         std::printf("{\"status\":\"passed\",\"mode\":\"%s\",\"fixtures\":%zu,\"restores\":%zu,"
-                    "\"conversions\":%zu,\"in_place_rgba_conversions\":%zu,\"guard_checks\":%zu,"
+                    "\"conversions\":%zu,\"in_place_conversions\":%zu,\"guard_checks\":%zu,"
                     "\"immutable_checks\":%zu,\"compared_bytes\":%zu,\"alignment_offsets\":32,"
                     "\"average_even\":%zu,\"average_odd\":%zu,\"paeth_equal\":%zu,\"paeth_unequal\":%zu,"
                     "\"paeth_left\":%zu,\"paeth_up\":%zu,\"paeth_upper_left\":%zu,"
