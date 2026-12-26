@@ -61,6 +61,27 @@ tone.shiftRGBA(imageData.data, -11, -11, 0);
 
 短文本在支持 TextEncoder 时沿用原生编码。达到 262,144 个 UTF-16 代码单元时，函数跳过连续的 ASCII 字符，只计算宽字符额外占用的字节，省去为计数生成的临时字节数组。遇到频繁交替的短片段会改为逐项扫描。这一过程仍要读取字符串。它会更新旧式的 RegExp 静态匹配状态，并在结束前释放对长输入的引用。需要发送实际字节时仍应使用编码器。
 
+## 读档时检查对象引用
+
+`lib/reference-depth.mjs` 的 `checkReferenceDepth(edges, nonempty, root, limit)` 检查循环、可达性和嵌套深度。先由宿主核对所有字段、引用编号和资源配额，再传入以下内容。
+
+- `edges` 按对象编号排列。每项为按访问顺序排列的子对象编号数组，无引用时可用 `null`。允许同一子对象出现多次。
+- `nonempty` 是相同长度的 `Uint8Array`。有字段的对象填 1，其余填 0。只有基本值的对象也占一层。稀疏数组按已存条目判断。
+- `root` 是根对象编号。根值是基本值时传 -1，此时不应有任何对象。
+- `limit` 是非负安全整数。根对象深度为 0。空对象深度为 0，仅有一个基本值字段的对象深度为 1。
+
+```js
+import { checkReferenceDepth } from './lib/reference-depth.mjs';
+
+// 同一子对象既从根直接进入，也能从较长的路径进入。
+const edges = [[1, 2], null, [1]];
+const fields = new Uint8Array([1, 1, 1]);
+checkReferenceDepth(edges, fields, 0, 2); // 'span'
+checkReferenceDepth(edges, fields, 0, 3); // null
+```
+
+返回 `null` 表示检查通过。首次遍历中遇到过深的引用返回 `depth`，遇到循环返回 `cycle`，未访问全部对象返回 `unreachable`，计入基本值和共享子树之后过深返回 `span`。遍历中遇到非法编号返回 `index`。参数类型、长度或访问到的行格式不正确会抛出 TypeError。宿主应对所有错误拒绝载入。模块不解析文本、不重建对象，也不保留存档。它按访问顺序迭代，每个可达对象只展开一次，深度上限不会直接决定内存分配量。
+
 ## 在等待输入时校验文本
 
 `web/precheck.mjs` 的 `createTextPrecheck(spawn)` 接受一个返回独立 Worker 的工厂。调用 `schedule(key, text, byteLength, signal)` 后等待 100 毫秒，再让 Worker 处理一份不可变字符串。文本按实际 UTF-8 字节计，范围为 512 KiB 到 4 MiB。一次只保留最近一份，最长 30 秒。收到回复、超时 4 秒、取消或调用 `discard()` 都会终止工作线程。
@@ -73,13 +94,14 @@ tone.shiftRGBA(imageData.data, -11, -11, 0);
 
 ## 离线复核
 
-在扩展包根目录运行这些命令。已附小型 WebAssembly 模块，使用 Node.js 22 或更新版本即可运行前三项。
+在扩展包根目录运行这些命令。已附小型 WebAssembly 模块，使用 Node.js 22 或更新版本即可运行前五项。
 
 ```text
 node tests/bgi-blocks.mjs
 node tests/tone.mjs
 node tests/precheck.mjs
 node tests/utf8.mjs
+node tests/reference-depth.mjs
 python -B tools/tone.py --clang <含有 wasm32 目标和 wasm-ld 的 clang++ 路径>
 c++ -std=c++17 -O2 -Icore tests/tone.cpp -o tone-test
 ```
