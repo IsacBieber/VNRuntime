@@ -59,6 +59,8 @@ tone.shiftRGBA(imageData.data, -11, -11, 0);
 
 `web/precheck.mjs` 的 `createTextPrecheck(spawn)` 接受一个返回独立 Worker 的工厂。调用 `schedule(key, text, byteLength, signal)` 后等待 100 毫秒，再让 Worker 处理一份不可变字符串。文本按实际 UTF-8 字节计，范围为 512 KiB 到 4 MiB。一次只保留最近一份，最长 30 秒。收到回复、超时 4 秒、取消或调用 `discard()` 都会终止工作线程。
 
+宿主如果刚存好大段文本，接下来要等待用户点选，可以用 `schedule(key, text, byteLength, signal, {eager:true})` 跳过 100 毫秒的延迟。校验仍由下一次计时器回调启动，当前任务内的取消或提交不会新建线程。实际启动时间受事件循环影响。默认调用保持原来的延迟。
+
 工作线程收到 `{type:'validate', key, text}`，使用和主线程相同的完整校验器。通过后回复 `{type:'validated', key, ok:true}`。宿主在事务里重新读取数据，核对槽位、版本和当前操作，再用 `consume(key, actualText)` 取一次结果。只有文本逐字相同、操作相同且已通过时才返回真。返回假时必须在事务内正常校验。不要为了等 Worker 而中断事务，也不要把检查结果写入存档。此功能用于减少交互等待，主线程在展示选项前仍需保存完整快照。
 
 ## 离线复核

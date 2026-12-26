@@ -108,4 +108,85 @@ for (const spawn of [
   assert(!f.check.consume(key,text));
 },spawn);
 fixture(f=>{launch(f).reply();f.check.discard();assert(!f.check.consume(key,text));});
+// Optional eager validation does not relax ownership or validation.
+const eager = {eager:true};
+fixture(({check,workers,clock}) => {
+  check.schedule(key,text,text.length,undefined,eager);
+  clock.advance(0);
+  assert.equal(workers.length,1);
+  workers[0].reply();
+  assert(!check.consume('stale',text));
+  assert(check.consume(key,text));
+  assert(!check.consume(key,text));
+});
+fixture(({check,workers,clock}) => {
+  check.schedule(key,text,text.length,undefined,eager);
+  clock.advance(0);
+  workers[0].reply();
+  assert(!check.consume(key,'z'+text.slice(1)));
+});
+fixture(({check,workers,clock}) => {
+  const controller = new AbortController();
+  check.schedule(key,text,text.length,controller.signal,eager);
+  clock.advance(0);
+  const late = workers[0].onmessage;
+  controller.abort();
+  late({data:{type:'validated',key,ok:true}});
+  assert(!check.consume(key,text));
+  check.schedule(key,text,text.length,controller.signal,eager);
+  clock.advance(0);
+  assert.equal(workers.length,1);
+});
+fixture(({check,clock,workers}) => {
+  check.schedule(key,text,text.length,undefined,eager);
+  clock.advance(0);
+  const stale = workers[0].onmessage;
+  check.schedule('next',text,text.length);
+  stale({data:{type:'validated',key,ok:true}});
+  assert.equal(workers.length,1);
+  clock.advance(100);
+  workers[1].reply();
+  assert(check.consume('next',text));
+});
+fixture(({check,workers,clock}) => {
+  check.schedule(key,text,100,undefined,eager);assert.equal(workers.length,0);
+  check.schedule(key,text,text.length,undefined,eager);clock.advance(4000);
+  assert(!check.consume(key,text));
+});
+fixture(({check,clock}) => {
+  check.schedule(key,text,text.length,undefined,eager);
+  clock.advance(0);
+  assert(!check.consume(key,text));
+},()=>{throw Error('worker unavailable');});
+for (const options of [undefined, eager]) {
+  const controller = new AbortController();
+  fixture(({check,workers,clock}) => {
+    check.schedule(key,text,text.length,controller.signal,options);
+    clock.advance(100);
+    assert.equal(workers.length,1);
+    assert.equal(workers[0].job,undefined);
+    assert(!check.consume(key,text));
+  }, () => { controller.abort(); return new Worker(); });
+}
+fixture(({check,workers,clock}) => {
+  check.schedule(key,text,text.length,undefined,{eager:1});
+  clock.advance(99);
+  assert.equal(workers.length,0);
+  check.discard(key);
+});
+fixture(({check,workers,clock}) => {
+  check.schedule(key,text,text.length,undefined,eager);
+  assert.equal(workers.length,0);
+  assert(!check.consume(key,text));
+  clock.advance(0);
+  assert.equal(workers.length,0);
+});
+fixture(({check,workers,clock}) => {
+  check.schedule(key,text,text.length,undefined,eager);
+  check.schedule('last',text,text.length,undefined,eager);
+  clock.advance(0);
+  assert.equal(workers.length,1);
+  assert.equal(workers[0].job.key,'last');
+  check.discard();
+});
 console.log('PASS',checks,'worker lifecycle, exact-text and token cases');
