@@ -77,4 +77,35 @@ const maxCode = maxRows.map((_,i)=>d(i));
 const stop = (_,ip)=>ip===201;
 assert.deepEqual(compileBlocksJSON(maxCode,JSON.stringify(maxRows),0x1000000,stop),
                  compileBlocks(maxCode,maxRows,0x1000000,stop));
+// A pause must expose the exact original array with every discarded cell
+// removed. Cover both the small pop path and a large suffix truncation.
+for (const depth of [0, 1, 2, 4, 5, 8, 33, 512]) {
+  for (const consume of [0, 1, 2, 4, 5, 8, 33, 512]) {
+    const code = Array.from({length:consume}, () => ({t:'dbg'}));
+    code.push(s('token'), {t:'line'}, d(42), d(2), {t:'ar', op:'div'}, {t:'c'});
+    const {plan, vm, length} = make(code);
+    const original = vm.stack;
+    for (let i=0; i<depth; i++) original.push(i%2 ? 'value' : i);
+    const prefix = original.slice(0, Math.max(depth-consume, 0));
+    assert.equal(runBlock(plan,vm,consume,length),consume);
+    assert.equal(vm.stack,original);
+    assert.deepEqual(original,prefix);
+    assert.equal(Object.hasOwn(original,prefix.length),false);
+    assert.equal(runBlock(plan,vm,7,4*(consume+2)),2);
+    prefix.pop();
+    assert.deepEqual(original,prefix);
+    // The resumed arithmetic must never consume a stale value from above top.
+    assert.equal(runBlock(plan,vm,7,length),3);
+    assert.deepEqual(original,[...prefix,21]);
+    assert.equal(vm.ip,consume+5);
+    assert.equal(runBlock(plan,vm,2,length),0);
+    assert.equal(vm.stack,original);
+  }
+}
+{
+  const {plan,vm,length}=make([s('a'),s('b'),{t:'line'},{t:'ar',op:'eq'},
+                                {t:'dbg'},{t:'ar',op:'sub'},d(-0),{t:'ar',op:'mul'}]);
+  assert.equal(runBlock(plan,vm,8,length),8);
+  assert.deepEqual(vm.stack,[-0]);
+}
 console.log('PASS BGI host blocks, arithmetic, barriers, budgets and map validation');

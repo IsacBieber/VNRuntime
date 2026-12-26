@@ -33,7 +33,9 @@ function op() {
     default: return { t: 'ar', op: ops[choose(ops.length)] };
   }
 }
-for (let sample = 0; sample < 1024; sample++) {
+const programs = Number(process.env.VN_BGI_CASES ?? 1024);
+assert(Number.isSafeInteger(programs) && programs > 0, 'VN_BGI_CASES must be a positive integer');
+for (let sample = 0; sample < programs; sample++) {
   const insns = Array.from({length: 5 + choose(112)}, op);
   let bytes = 0;
   const spans = insns.map(() => {
@@ -49,7 +51,9 @@ for (let sample = 0; sample < 1024; sample++) {
   fast.load({insns, labels:{}, commuTargets:{}});
   original.localBase = fast.localBase = choose(250);
   original.stack = [Number.NaN, -Infinity, Infinity, 'string', -0, number(), number()];
+  if (sample >= 1024) original.stack.length = choose(original.stack.length + 1);
   fast.stack = original.stack.slice();
+  const sameStack = fast.stack;
   while (original.ip < insns.length) {
     const start = original.ip, budget = 1 + choose(16);
     const until = choose(3) ? bytes : Math.min(bytes, spans[start][0] + choose(48));
@@ -61,6 +65,7 @@ for (let sample = 0; sample < 1024; sample++) {
       assert.equal(original.step(), 'ok');
       ++expected;
     }
+    assert.equal(fast.stack, sameStack);
     assert.equal(n, expected);
     assert.equal(fast.ip, original.ip);
     assert.deepEqual(fast.stack, original.stack);
@@ -76,4 +81,4 @@ for (let sample = 0; sample < 1024; sample++) {
   assert.equal(fast.step(), 'end');
   assert.deepEqual(fast.stack, original.stack);
 }
-console.log('PASS: 1024 generated programs,',checked,'batched steps and',stops,'scalar stops');
+console.log('PASS:', programs, 'generated programs,',checked,'batched steps and',stops,'scalar stops');
