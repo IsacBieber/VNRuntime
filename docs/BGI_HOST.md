@@ -55,6 +55,12 @@ tone.shiftRGBA(imageData.data, -11, -11, 0);
 
 网页端同步就地处理 `Uint8ClampedArray` 和 `Uint8Array`。模块无导入，内存固定 256 KiB，按 128 KiB 分块。WebAssembly SIMD 不可用或模块无法初始化时自动回到普通循环。如果执行中途失败，保留已经写回的块，从失败块的首个像素开始改用普通循环，后续调用也沿用此路径。可以读取 `simd` 查看当前是否仍在使用该实例。短于 4096 字节的输入直接使用普通循环。输入是非预乘 RGBA，不应对预乘像素直接套用这一计算。
 
+## 计算大存档的 UTF-8 字节数
+
+给 `schedule` 传入校验文本的实际字节数时，可以使用 `lib/utf8.mjs` 中的 `utf8ByteLength(text)`。它接受字符串。传入其他类型会抛出 TypeError。返回值与 `new TextEncoder().encode(text).length` 一致，包括为孤立代理项写入替换字符的情况。
+
+短文本在支持 TextEncoder 时沿用原生编码。达到 262,144 个 UTF-16 代码单元时，函数跳过连续的 ASCII 字符，只计算宽字符额外占用的字节，省去为计数生成的临时字节数组。遇到频繁交替的短片段会改为逐项扫描。这一过程仍要读取字符串。它会更新旧式的 RegExp 静态匹配状态，并在结束前释放对长输入的引用。需要发送实际字节时仍应使用编码器。
+
 ## 在等待输入时校验文本
 
 `web/precheck.mjs` 的 `createTextPrecheck(spawn)` 接受一个返回独立 Worker 的工厂。调用 `schedule(key, text, byteLength, signal)` 后等待 100 毫秒，再让 Worker 处理一份不可变字符串。文本按实际 UTF-8 字节计，范围为 512 KiB 到 4 MiB。一次只保留最近一份，最长 30 秒。收到回复、超时 4 秒、取消或调用 `discard()` 都会终止工作线程。
@@ -73,6 +79,7 @@ tone.shiftRGBA(imageData.data, -11, -11, 0);
 node tests/bgi-blocks.mjs
 node tests/tone.mjs
 node tests/precheck.mjs
+node tests/utf8.mjs
 python -B tools/tone.py --clang <含有 wasm32 目标和 wasm-ld 的 clang++ 路径>
 c++ -std=c++17 -O2 -Icore tests/tone.cpp -o tone-test
 ```
