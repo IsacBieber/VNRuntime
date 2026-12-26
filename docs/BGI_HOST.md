@@ -92,6 +92,29 @@ checkReferenceDepth(edges, fields, 0, 3); // null
 
 工作线程收到 `{type:'validate', key, text}`，使用和主线程相同的完整校验器。通过后回复 `{type:'validated', key, ok:true}`。宿主在事务里重新读取数据，核对槽位、版本和当前操作，再用 `consume(key, actualText)` 取一次结果。只有文本逐字相同、操作相同且已通过时才返回真。返回假时必须在事务内正常校验。不要为了等 Worker 而中断事务，也不要把检查结果写入存档。此功能用于减少交互等待，主线程在展示选项前仍需保存完整快照。
 
+## 局部更新画布上的叠加层
+
+有固定底图和透明叠加层时，可以只处理新旧叠加层覆盖范围的并集。这样能擦除移动后留下的像素，也能减少 `getImageData` 的读取量。没有范围信息时直接整幅重画。
+
+```js
+import { createLayerPainter } from './web/layers.mjs';
+
+const painter = createLayerPainter((pixels, mode) => {
+  for (let i = 0; i < pixels.length; i += 4) pixels[i] += mode;
+});
+const ctx = canvas.getContext('2d');
+painter.draw(ctx, base, firstLayer, canvas.width, canvas.height,
+             12, undefined, firstBounds);
+const dirty = painter.draw(ctx, base, nextLayer, canvas.width, canvas.height,
+                           12, undefined, nextBounds);
+```
+
+调用前把专用的透明 2D 画布设为底图的自然尺寸。保持默认的坐标变换、混合、裁剪和透明度。传入已经解码、原尺寸绘制的图片。同一个图片对象必须保持内容不变。两个范围参数分别对应底图和叠加层，都用整数数组 `[left, top, right, bottom]`，不含右和下边界。范围必须覆盖所有透明度非零的像素。可以保守放宽。几何信息应与当前素材版本一同校验，无法确定时传 `undefined`。
+
+模式为零时跳过调色。其他模式调用传入的函数原地处理每个像素，这个函数需要保持透明度、只依赖当前像素与模式。底图、模式或尺寸变化时整幅重画。有底图和叠加层范围时，全量绘制也只需对两者的并集调色。返回值为局部重画的矩形，整幅重画时返回 `null`。
+
+每个画布独立记录上次成功绘制的底图标识和范围，记录不持有图片。覆盖画布、改写源图片、重设相同尺寸或重置上下文前调用 `painter.invalidate(canvas)`。画布丢失及恢复事件会撤销复用资格。若恢复后需要立即显示当前图片，由宿主在 `contextrestored` 事件中检查画面仍属当前场景，再调用 `draw`。
+
 ## 离线复核
 
 在扩展包根目录运行这些命令。已附小型 WebAssembly 模块，使用 Node.js 22 或更新版本即可运行前五项。
@@ -102,6 +125,7 @@ node tests/tone.mjs
 node tests/precheck.mjs
 node tests/utf8.mjs
 node tests/reference-depth.mjs
+node tests/layers.mjs
 python -B tools/tone.py --clang <含有 wasm32 目标和 wasm-ld 的 clang++ 路径>
 c++ -std=c++17 -O2 -Icore tests/tone.cpp -o tone-test
 ```

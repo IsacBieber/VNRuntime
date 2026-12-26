@@ -14,6 +14,7 @@ FILES = (
     "web/tone.mjs", "web/precheck.mjs", "tests/precheck.mjs", "out/tone.wasm", "tools/tone.py", "tests/tone.cpp",
     "lib/utf8.mjs", "tests/utf8.mjs",
     "lib/reference-depth.mjs", "tests/reference-depth.mjs",
+    "web/layers.mjs", "tests/layers.mjs",
     "tests/bgi-blocks.mjs", "tests/bgi-blocks-oracle.mjs", "tests/bgi-bench.mjs", "tests/tone.mjs"
 )
 
@@ -42,7 +43,7 @@ def assemble(out):
         for key, expected in checks.items():
             if sha256((check / key).read_bytes()).hexdigest() != expected:
                 raise RuntimeError("Digest mismatch: " + key)
-        for test in ("bgi-blocks", "tone", "precheck", "utf8", "reference-depth"):
+        for test in ("bgi-blocks", "tone", "precheck", "utf8", "reference-depth", "layers"):
             subprocess.run(["node", "tests/" + test + ".mjs"], cwd=check, check=True)
         subprocess.run(["node", "tests/bgi-bench.mjs", "--self-test"], cwd=check, check=True)
         if out.exists() and out.read_bytes() != temp.read_bytes():
