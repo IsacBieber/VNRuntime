@@ -12,7 +12,7 @@ FILES = (
     "core/host.cmake", "core/vn_tone.h", "core/tone_wasm.cpp",
     "lib/bgi-blocks.mjs", "lib/bgi.mjs", "lib/spec.mjs", "lib/ir.mjs",
     "web/tone.mjs", "web/precheck.mjs", "tests/precheck.mjs", "out/tone.wasm", "tools/tone.py", "tests/tone.cpp",
-    "tests/bgi-blocks.mjs", "tests/bgi-blocks-oracle.mjs", "tests/tone.mjs"
+    "tests/bgi-blocks.mjs", "tests/bgi-blocks-oracle.mjs", "tests/bgi-bench.mjs", "tests/tone.mjs"
 )
 
 
@@ -42,6 +42,7 @@ def assemble(out):
                 raise RuntimeError("Digest mismatch: " + key)
         for test in ("bgi-blocks", "tone", "precheck"):
             subprocess.run(["node", "tests/" + test + ".mjs"], cwd=check, check=True)
+        subprocess.run(["node", "tests/bgi-bench.mjs", "--self-test"], cwd=check, check=True)
         if out.exists() and out.read_bytes() != temp.read_bytes():
             raise FileExistsError("Choose a fresh output path: " + str(out))
         if not out.exists():

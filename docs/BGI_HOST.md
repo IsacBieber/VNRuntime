@@ -74,3 +74,17 @@ c++ -std=c++17 -O2 -Icore tests/tone.cpp -o tone-test
 ```
 
 重新编译后可再次运行第二项。原生测试需运行生成的 tone-test，并保持断言开启。若有本机旧 VM 的 `vm.js`，将 `VN_BGI_SOURCE` 指向所在目录，再运行 `node tests/bgi-blocks-oracle.mjs`。默认检查独立生成的 1,024 份指令流。设置 `VN_BGI_CASES=65536` 可扩到 65,536 份，额外覆盖空栈、不同初始深度和中途暂停。每段结束逐项核对栈值、数组身份和下一条指令位置。扩展包不含任何游戏、素材、存档、外部解释器或签名材料。
+
+## 比较两个版本的指令执行时间
+
+只需 Node.js 22 及以上版本。工具会加载指定模块，请使用自己信任的本地文件。相对路径以命令所在目录为准。
+
+```text
+node tests/bgi-bench.mjs --self-test
+node tests/bgi-bench.mjs --quick
+node tests/bgi-bench.mjs --baseline ../previous/lib/bgi-blocks.mjs --batch 2048 --pairs 12 --json
+```
+
+第一条检查 55 种合成输入与 6 种故意引入的错误。第二条把当前版本与自身比较，观察环境波动。第三条把旧版放在 A 侧，当前版放在 B 侧，按 AB 和 BA 交替执行。输出的 A/B 值大于 1 表示 B 用时更短。可用 `--candidate` 指定 B 侧模块，用 `--filter long/mixed` 只计时一个场景组，所有预检仍会执行。
+
+24 种计时组合覆盖短段和长段、空栈和非空栈、增长和消耗操作数、完整执行和每次只执行三条指令。计时仅包含已编译指令段的调用与结果步数记录。各批次的状态分配和逐次结果核对在计时区间之外。优先查看每种组合的各次原始数据。若批次不足 1 毫秒，可增大 `--batch`，并在相同环境下复测。总比值对各组等权，无法推断任何作品的实际帧率。

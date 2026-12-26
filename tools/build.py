@@ -46,6 +46,7 @@ def assemble(full=False, paint=False, validate=False, ui=False):
     if validate:
         for check in ('bgi-blocks', 'tone', 'precheck'):
             js('tests/' + check + '.mjs')
+        js('tests/bgi-bench.mjs', '--self-test')
         js('tests/regions.mjs', *(['--native'] if full else []))
         js('tests/motion.mjs', *(['--native'] if full else []))
         for test in ['edge','portable','timeline','resources','macros','alpha']:
