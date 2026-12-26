@@ -83,3 +83,24 @@ print(result["activity"]["rates"]["60"]["median"])
 - 先合并同一轮号的各条路线，再取跨轮中位数。处理用时和所有线程的 CPU 用时相加，进程常驻内存取最大值。每条路线可以各含一次启动。报告对应这一组固定工作量，与玩家的时间分布分开。
 - `startup` 默认是开头一段连续的 `start` 操作组。整轮处理用时含启动，长停顿次数和活跃更新占比排除启动。没有独立的开场段可传 `startup=None`。使用整数微秒，按 `耗时 × 目标频率 > 1,000,000` 判定超过预算，先合并分子和分母再求比例。活跃标记的含义由宿主固定。SANA 使用收到绘制请求或实际输入的更新。
 - 只想先看单轮时，用 `observe` 汇总各自已核验的计时记录，再用 `block` 合并。单轮巡检与历史工作量的比较不会填充配对置信区间。SANA 多版本试验先逐路线检查，再复用 `totals` 和 `study` 归并同一批次的计时结果。
+
+## Android 窗口处理时间
+
+当宿主使用普通 Android 窗口时，可以将一次只针对应用进程的 `dumpsys gfxinfo 包名 framestats` 文本交给 [android_window.py](android_window.py)。设备命令由宿主选择并执行，统计模块不连接设备。[Android 的 dumpsys 文档](https://developer.android.com/tools/dumpsys#Gfxinfo) 介绍了逐帧查询。
+
+```python
+from vnperf.android_window import WindowTimings
+
+# read_current_window 由调用者提供。返回相同目标应用本次的完整文本。
+probe = WindowTimings(read_current_window(), "org.example.reader",
+                      ["org.example.reader/org.example.reader.Library"])
+# 每隔一小段时间，手动切换页面或执行可重复的操作，然后再读取。
+probe.feed(read_current_window())
+stats = probe.summary()
+```
+
+需要包含精确的进程名、窗口名、列名和逐帧记录。解析按名称定位字段，接受顺序差异。进程、窗口或列定义在一次测量中变化时终止。厂商输出差异可能使解析失败。字段和窗口格式参考 Android 开源项目的 [FrameInfo.cpp](https://github.com/aosp-mirror/platform_frameworks_base/blob/master/libs/hwui/FrameInfo.cpp)、[JankTracker.cpp](https://github.com/aosp-mirror/platform_frameworks_base/blob/master/libs/hwui/JankTracker.cpp) 与 [ActivityManagerService.java](https://github.com/aosp-mirror/platform_frameworks_base/blob/master/services/core/java/com/android/server/am/ActivityManagerService.java)。
+
+首次样本作为起点，含当时尚未结束的帧，全部排除。之后按预期垂直同步时间去重，排除带标志和无效的记录。对有效新帧计算 `FrameCompleted` 减 `IntendedVsync`，纳秒转为毫秒，P95 取升序的第 ⌈0.95 × n⌉ 项。提供有效 `FrameDeadline` 时另计完成时间晚于该时限的帧。`nonoverlap` 记录缓冲区没有重叠的查询次数，无法推断中间缺了多少帧。`lostPending` 记录仍待完成就从缓冲中消失的帧。
+
+这些量反映所选窗口的处理开销。它们无法说明屏幕实际呈现率、独立 SurfaceView 的内部更新、从点击到显示的延迟或系统认定的掉帧。与 [SurfaceView 呈现间隔](android_frames.py) 分开分析。运行 `python -B tests/test_android_window.py` 可用离线样本复核。
