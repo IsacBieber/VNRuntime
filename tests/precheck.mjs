@@ -189,4 +189,105 @@ fixture(({check,workers,clock}) => {
   assert.equal(workers[0].job.key,'last');
   check.discard();
 });
+// Optional warm-up is bounded and does not receive any text before schedule.
+fixture(({check,workers,clock}) => {
+  const signal = new AbortController().signal;
+  check.prepare(key,signal);
+  assert.equal(workers.length,1);
+  assert.equal(workers[0].job,undefined);
+  clock.advance(3999);
+  check.schedule(key,text,text.length,signal,eager);
+  assert.deepEqual(workers[0].job,{type:'validate',key,text});
+  clock.advance(3999);
+  workers[0].reply();
+  assert(check.consume(key,text));
+});
+fixture(({check,workers,clock}) => {
+  check.prepare(key);
+  clock.advance(4000);
+  assert.equal(workers[0].stopped,1);
+  check.schedule(key,text,text.length,undefined,eager);
+  assert.equal(workers.length,1);
+  clock.advance(0);
+  workers[1].reply();
+  assert(check.consume(key,text));
+});
+fixture(({check,workers}) => {
+  check.prepare(null);
+  const a=new AbortController();
+  a.abort();
+  check.prepare(key,a.signal);
+  assert.equal(workers.length,0);
+});
+for (const mode of ['abort','error','messageerror','discard','consume','mismatch','bounds']) {
+  fixture(({check,workers}) => {
+    const a=new AbortController();
+    check.prepare(key,a.signal);
+    const w=workers[0];
+    if(mode==='abort') a.abort();
+    if(mode==='discard') check.discard();
+    if(mode==='error') w.onerror({});
+    if(mode==='messageerror') w.onmessageerror();
+    if(mode==='consume') assert(!check.consume(key,undefined));
+    if(mode==='bounds') check.schedule(key,text,4194305,a.signal,eager);
+    if(mode==='mismatch') {
+      assert(!check.consume('other',text));
+      check.discard(key);
+    }
+    assert(!check.consume(key,text));
+    assert.equal(w.job,undefined);
+    assert.equal(w.stopped,1);
+  });
+}
+for(const mode of ['key','signal','default','again']){
+  fixture(({check,workers,clock})=>{
+    const a=new AbortController(),b=new AbortController();
+    check.prepare(key,a.signal);
+    const stale=workers[0].onerror;
+    const next=mode==='key'?'next':key;
+    if(mode==='again') check.prepare(key,a.signal);
+    check.schedule(next,text,text.length,mode==='signal'?b.signal:a.signal,mode==='default'?undefined:eager);
+    assert.equal(workers[0].stopped,1);
+    assert.equal(workers[0].job,undefined);
+    stale({});
+    if(mode==='default') {
+      clock.advance(99);
+      assert.equal(workers.length,1);
+    }
+    clock.advance(1);
+    workers[1].reply();
+    assert(check.consume(next,text));
+  });
+}
+fixture(({check})=>{check.prepare(key);},()=>{throw Error('no Worker');});
+fixture(({check,workers})=>{
+  check.prepare(key);
+  check.schedule(key,text,text.length,undefined,eager);
+  workers[0].reply();
+  assert(!check.consume(key,text+'x'));
+});
+fixture(({check})=>{
+  check.prepare(key);
+  check.schedule(key,text,text.length,undefined,eager);
+  assert(!check.consume(key,text));
+},()=>Object.assign(new Worker(),{postMessage(){throw Error('post failed');}}));
+{
+  const a=new AbortController();
+  fixture(({check,workers})=>{
+    check.prepare(key,a.signal);
+    assert.equal(workers[0].job,undefined);
+  },()=>{a.abort();return new Worker();});
+}
+fixture(({check,workers,clock})=>{
+  check.prepare(key);
+  check.schedule(key,text,text.length,undefined,eager);
+  const stale=workers[0].onmessage;
+  check.prepare('next');
+  check.schedule('next',text,text.length,undefined,eager);
+  stale({data:{type:'validated',key,ok:true}});
+  assert(!check.consume(key,text));
+  workers[1].reply();
+  clock.advance(30000);
+  assert(!check.consume('next',text));
+});
 console.log('PASS',checks,'worker lifecycle, exact-text and token cases');
